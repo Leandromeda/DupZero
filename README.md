@@ -2,6 +2,10 @@
 
 Aplicativo Android moderno (Kotlin + Jetpack Compose + Material 3) para identificar e remover arquivos duplicados com segurança.
 
+## Download do APK
+
+- **Download direto (v1.0.0 — 1,5 MB):** [`DupZero-v1.0.0.apk`](https://github.com/Leandromeda/DupZero/raw/main/releases/DupZero-v1.0.0.apk)
+
 ## Recursos
 
 - **Detecção exata em 3 etapas**:
@@ -15,5 +19,5 @@ Aplicativo Android moderno (Kotlin + Jetpack Compose + Material 3) para identifi
 ## Build e Testes
 
 ```bash
-./gradlew testDebugUnitTest assembleDebug
+./gradlew testDebugUnitTest assembleRelease
 ```
