@@ -7,7 +7,7 @@ Desenvolvido por **[Leandromeda](https://github.com/Leandromeda)**.
 ## Download do APK
 
 - **Página oficial de Releases (recomendado):** [Releases do DupZero](https://github.com/Leandromeda/DupZero/releases/latest)
-- **Download direto (v1.0.3):** [`DupZero-v1.0.3.apk`](https://github.com/Leandromeda/DupZero/releases/download/v1.0.3/DupZero-v1.0.3.apk)
+- **Download direto (v1.0.4):** [`DupZero-v1.0.4.apk`](https://github.com/Leandromeda/DupZero/releases/download/v1.0.4/DupZero-v1.0.4.apk)
 
 ## Recursos
 
