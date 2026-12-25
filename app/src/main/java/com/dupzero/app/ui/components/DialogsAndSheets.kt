@@ -16,10 +16,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -43,16 +46,66 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.dupzero.app.BuildConfig
 import com.dupzero.app.data.PermissionStatus
 import com.dupzero.app.domain.model.FileCategory
 import com.dupzero.app.domain.model.ScanConfig
 import com.dupzero.app.domain.model.ScannedFile
 import com.dupzero.app.domain.util.Formatters
+
+object AppMetadata {
+    const val AUTHOR_NAME = "Leandromeda"
+    const val AUTHOR_GITHUB_URL = "https://github.com/Leandromeda"
+    const val REPOSITORY_URL = "https://github.com/Leandromeda/DupZero"
+}
+
+@Composable
+fun AllFilesAccessStartupDialog(
+    onActivateAllFiles: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.AdminPanelSettings,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = {
+            Text(text = "Varredura completa no dispositivo")
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Para localizar duplicados em todo o aparelho — incluindo PDFs, documentos, ZIPs, APKs e pasta Downloads — ative a permissão \"Acesso a todos os arquivos\"."
+                )
+                Text(
+                    text = "Todos os arquivos são analisados 100% localmente no seu celular.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = onActivateAllFiles) {
+                Text("Ativar agora")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Agora não")
+            }
+        }
+    )
+}
 
 @Composable
 fun ConfirmDeleteDialog(
@@ -126,6 +179,73 @@ fun ConfirmDeleteDialog(
     )
 }
 
+@Composable
+fun ConfirmSingleDeleteDialog(
+    file: ScannedFile,
+    remainingCopiesInGroup: Int,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.DeleteOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error
+            )
+        },
+        title = {
+            Text(text = "Excluir este arquivo?")
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = file.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "Pasta: ${file.displayPath}\nTamanho: ${Formatters.formatBytes(file.sizeBytes)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = if (remainingCopiesInGroup > 0) {
+                        "Após a exclusão, ainda restará(ão) $remainingCopiesInGroup cópia(s) idêntica(s) deste arquivo."
+                    } else {
+                        "Atenção: não restará nenhuma outra cópia deste arquivo."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (remainingCopiesInGroup > 0) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    }
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                )
+            ) {
+                Text("Excluir arquivo")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar")
+            }
+        }
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FilePreviewSheet(
@@ -133,6 +253,7 @@ fun FilePreviewSheet(
     isSelectedForDeletion: Boolean,
     isKeeper: Boolean,
     onToggleSelection: () -> Unit,
+    onDeleteNow: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -196,24 +317,37 @@ fun FilePreviewSheet(
             }
 
             Spacer(modifier = Modifier.height(4.dp))
-            Button(
-                onClick = {
-                    onToggleSelection()
-                    onDismiss()
-                },
-                colors = if (isSelectedForDeletion) {
-                    ButtonDefaults.buttonColors()
-                } else {
-                    ButtonDefaults.buttonColors(
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        onToggleSelection()
+                        onDismiss()
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        if (isSelectedForDeletion) "Manter na lista" else "Marcar p/ lote"
+                    )
+                }
+                Button(
+                    onClick = onDeleteNow,
+                    colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
                     )
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    if (isSelectedForDeletion) "Manter este arquivo" else "Marcar para remoção"
-                )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Excluir agora")
+                }
             }
         }
     }
@@ -248,6 +382,7 @@ fun ScanSettingsSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val uriHandler = LocalUriHandler.current
     val sizeOptions = listOf(
         1L to "Todos (> 0 B)",
         10_240L to "≥ 10 KB",
@@ -425,7 +560,7 @@ fun ScanSettingsSheet(
                                 text = if (permissionStatus.hasAllFilesAccess) {
                                     "Ativado — analisa todo o armazenamento interno."
                                 } else {
-                                    "Opcional para escanear PDFs, ZIPs e Downloads fora da galeria."
+                                    "Necessário para escanear PDFs, ZIPs e Downloads fora da galeria."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -436,6 +571,70 @@ fun ScanSettingsSheet(
                             TextButton(onClick = onRequestAllFilesAccess) {
                                 Text("Ativar")
                             }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider()
+
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.Code,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "DupZero v${BuildConfig.VERSION_NAME}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Desenvolvido por ${AppMetadata.AUTHOR_NAME}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { uriHandler.openUri(AppMetadata.AUTHOR_GITHUB_URL) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("GitHub @${AppMetadata.AUTHOR_NAME}")
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { uriHandler.openUri(AppMetadata.REPOSITORY_URL) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Código-fonte")
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
                         }
                     }
                 }

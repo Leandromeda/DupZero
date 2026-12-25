@@ -26,11 +26,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.LockOpen
@@ -69,6 +71,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,9 +79,13 @@ import androidx.compose.ui.unit.dp
 import com.dupzero.app.domain.model.FileCategory
 import com.dupzero.app.domain.model.KeepStrategy
 import com.dupzero.app.domain.model.ScanStage
+import com.dupzero.app.domain.model.ScannedFile
 import com.dupzero.app.domain.model.SortOrder
 import com.dupzero.app.domain.util.Formatters
+import com.dupzero.app.ui.components.AllFilesAccessStartupDialog
+import com.dupzero.app.ui.components.AppMetadata
 import com.dupzero.app.ui.components.ConfirmDeleteDialog
+import com.dupzero.app.ui.components.ConfirmSingleDeleteDialog
 import com.dupzero.app.ui.components.DuplicateGroupCard
 import com.dupzero.app.ui.components.FilePreviewSheet
 import com.dupzero.app.ui.components.ScanSettingsSheet
@@ -90,6 +97,7 @@ fun DupZeroScreen(
     uiState: DupZeroUiState,
     onRequestPermissions: () -> Unit,
     onRequestAllFilesAccess: () -> Unit,
+    onDismissAllFilesPrompt: () -> Unit,
     onPickCustomFolder: () -> Unit,
     onClearCustomFolder: () -> Unit,
     onStartScan: () -> Unit,
@@ -101,8 +109,11 @@ fun DupZeroScreen(
     onSetCategoryFilter: (FileCategory?) -> Unit,
     onSetSortOrder: (SortOrder) -> Unit,
     onSetSearchQuery: (String) -> Unit,
-    onPreviewFile: (com.dupzero.app.domain.model.ScannedFile) -> Unit,
+    onPreviewFile: (ScannedFile) -> Unit,
     onDismissPreview: () -> Unit,
+    onRequestSingleDelete: (ScannedFile) -> Unit,
+    onConfirmSingleDelete: () -> Unit,
+    onDismissSingleDelete: () -> Unit,
     onOpenSettings: () -> Unit,
     onDismissSettings: () -> Unit,
     onToggleConfigCategory: (FileCategory) -> Unit,
@@ -273,7 +284,8 @@ fun DupZeroScreen(
                             isExpanded = group.id !in uiState.collapsedGroupIds,
                             onToggleExpand = { onToggleGroupCollapse(group.id) },
                             onToggleFile = onToggleFile,
-                            onPreviewFile = onPreviewFile
+                            onPreviewFile = onPreviewFile,
+                            onDeleteSingleFile = onRequestSingleDelete
                         )
                     }
                 }
@@ -286,7 +298,21 @@ fun DupZeroScreen(
                     )
                 }
             }
+
+            item(key = "developer_footer") {
+                DeveloperAttributionFooter()
+            }
         }
+    }
+
+    if (uiState.showAllFilesPromptDialog) {
+        AllFilesAccessStartupDialog(
+            onActivateAllFiles = {
+                onDismissAllFilesPrompt()
+                onRequestAllFilesAccess()
+            },
+            onDismiss = onDismissAllFilesPrompt
+        )
     }
 
     if (uiState.showConfirmDeleteDialog) {
@@ -299,6 +325,19 @@ fun DupZeroScreen(
         )
     }
 
+    uiState.singleFilePendingDelete?.let { target ->
+        val group = uiState.summary?.duplicateGroups?.firstOrNull { g ->
+            g.files.any { it.id == target.id }
+        }
+        val remaining = ((group?.files?.size ?: 1) - 1).coerceAtLeast(0)
+        ConfirmSingleDeleteDialog(
+            file = target,
+            remainingCopiesInGroup = remaining,
+            onConfirm = onConfirmSingleDelete,
+            onDismiss = onDismissSingleDelete
+        )
+    }
+
     uiState.previewFile?.let { file ->
         val isKeeper = uiState.keeperIdsByGroup.values.contains(file.id)
         FilePreviewSheet(
@@ -306,6 +345,7 @@ fun DupZeroScreen(
             isSelectedForDeletion = file.id in uiState.selectedForDeletionIds,
             isKeeper = isKeeper,
             onToggleSelection = { onToggleFile(file.id) },
+            onDeleteNow = { onRequestSingleDelete(file) },
             onDismiss = onDismissPreview
         )
     }
@@ -827,6 +867,57 @@ private fun EmptyFilterState(onReset: () -> Unit) {
         )
         TextButton(onClick = onReset) {
             Text("Limpar filtros")
+        }
+    }
+}
+
+@Composable
+private fun DeveloperAttributionFooter() {
+    val uriHandler = LocalUriHandler.current
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.Code,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column {
+                    Text(
+                        text = "Desenvolvido por ${AppMetadata.AUTHOR_NAME}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "github.com/Leandromeda/DupZero",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            TextButton(onClick = { uriHandler.openUri(AppMetadata.REPOSITORY_URL) }) {
+                Text("GitHub")
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                    contentDescription = "Abrir GitHub de Leandromeda",
+                    modifier = Modifier.size(15.dp)
+                )
+            }
         }
     }
 }

@@ -51,7 +51,17 @@ class MainActivity : ComponentActivity() {
                 val permissionLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.RequestMultiplePermissions()
                 ) {
-                    vm.refreshPermissions()
+                    vm.onStartupRuntimePermissionsHandled()
+                }
+
+                // Request runtime storage/media permissions right at app startup,
+                // then prompt for full-device All Files Access if needed.
+                LaunchedEffect(Unit) {
+                    if (vm.shouldRequestStartupRuntimePermissions()) {
+                        permissionLauncher.launch(PermissionHelper.requiredRuntimePermissions())
+                    } else {
+                        vm.onStartupRuntimePermissionsHandled()
+                    }
                 }
 
                 val folderPickerLauncher = rememberLauncherForActivityResult(
@@ -107,6 +117,7 @@ class MainActivity : ComponentActivity() {
                             context.startActivity(PermissionHelper.createAllFilesAccessIntent(context))
                         }
                     },
+                    onDismissAllFilesPrompt = vm::dismissAllFilesPrompt,
                     onPickCustomFolder = { folderPickerLauncher.launch(null) },
                     onClearCustomFolder = { vm.setCustomFolder(null, null) },
                     onStartScan = vm::startScan,
@@ -120,6 +131,9 @@ class MainActivity : ComponentActivity() {
                     onSetSearchQuery = vm::setSearchQuery,
                     onPreviewFile = vm::openPreview,
                     onDismissPreview = vm::closePreview,
+                    onRequestSingleDelete = vm::requestSingleDelete,
+                    onConfirmSingleDelete = vm::confirmSingleDelete,
+                    onDismissSingleDelete = vm::dismissSingleDelete,
                     onOpenSettings = vm::openSettings,
                     onDismissSettings = vm::closeSettings,
                     onToggleConfigCategory = vm::toggleConfigCategory,

@@ -52,10 +52,12 @@ data class DupZeroUiState(
     val keeperIdsByGroup: Map<String, String> = emptyMap(),
     val collapsedGroupIds: Set<String> = emptySet(),
     val previewFile: ScannedFile? = null,
+    val singleFilePendingDelete: ScannedFile? = null,
     val isDeleting: Boolean = false,
     val pendingDeleteIntent: IntentSender? = null,
     val pendingDeleteFiles: List<ScannedFile> = emptyList(),
     val showConfirmDeleteDialog: Boolean = false,
+    val showAllFilesPromptDialog: Boolean = false,
     val showSettingsSheet: Boolean = false,
     val totalFreedSessionBytes: Long = 0L,
     val snackbarMessage: String? = null
@@ -114,10 +116,44 @@ class DupZeroViewModel(application: Application) : AndroidViewModel(application)
     val uiState: StateFlow<DupZeroUiState> = _uiState.asStateFlow()
 
     private var scanJob: Job? = null
+    private var hasPromptedRuntimeOnStartup = false
+    private var hasPromptedAllFilesOnStartup = false
+
+    fun shouldRequestStartupRuntimePermissions(): Boolean {
+        if (hasPromptedRuntimeOnStartup) return false
+        hasPromptedRuntimeOnStartup = true
+        val status = PermissionHelper.checkStatus(appContext)
+        _uiState.update { it.copy(permissionStatus = status) }
+        return !status.hasFullMediaAccess
+    }
+
+    fun onStartupRuntimePermissionsHandled() {
+        val status = PermissionHelper.checkStatus(appContext)
+        val shouldShowAllFiles = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R &&
+            !status.hasAllFilesAccess &&
+            !hasPromptedAllFilesOnStartup
+        if (shouldShowAllFiles) {
+            hasPromptedAllFilesOnStartup = true
+        }
+        _uiState.update {
+            it.copy(
+                permissionStatus = status,
+                showAllFilesPromptDialog = shouldShowAllFiles
+            )
+        }
+    }
+
+    fun dismissAllFilesPrompt() {
+        _uiState.update { it.copy(showAllFilesPromptDialog = false) }
+    }
 
     fun refreshPermissions() {
+        val status = PermissionHelper.checkStatus(appContext)
         _uiState.update {
-            it.copy(permissionStatus = PermissionHelper.checkStatus(appContext))
+            it.copy(
+                permissionStatus = status,
+                showAllFilesPromptDialog = if (status.hasAllFilesAccess) false else it.showAllFilesPromptDialog
+            )
         }
     }
 
@@ -303,6 +339,26 @@ class DupZeroViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun requestSingleDelete(file: ScannedFile) {
+        _uiState.update { it.copy(singleFilePendingDelete = file) }
+    }
+
+    fun dismissSingleDelete() {
+        _uiState.update { it.copy(singleFilePendingDelete = null) }
+    }
+
+    fun confirmSingleDelete() {
+        val target = _uiState.value.singleFilePendingDelete ?: return
+        _uiState.update {
+            it.copy(
+                singleFilePendingDelete = null,
+                previewFile = if (it.previewFile?.id == target.id) null else it.previewFile,
+                isDeleting = true
+            )
+        }
+        performDelete(listOf(target))
+    }
+
     fun requestDeleteConfirmation() {
         if (_uiState.value.selectedCount > 0) {
             _uiState.update { it.copy(showConfirmDeleteDialog = true) }
@@ -323,7 +379,10 @@ class DupZeroViewModel(application: Application) : AndroidViewModel(application)
                 isDeleting = true
             )
         }
+        performDelete(targets)
+    }
 
+    private fun performDelete(targets: List<ScannedFile>) {
         viewModelScope.launch {
             val outcome = deleter.deleteFiles(targets)
 

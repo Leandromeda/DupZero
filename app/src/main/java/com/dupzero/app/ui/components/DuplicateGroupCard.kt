@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -53,6 +54,7 @@ fun DuplicateGroupCard(
     onToggleExpand: () -> Unit,
     onToggleFile: (String) -> Unit,
     onPreviewFile: (ScannedFile) -> Unit,
+    onDeleteSingleFile: (ScannedFile) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val leadFile = group.files.firstOrNull() ?: return
@@ -171,7 +173,8 @@ fun DuplicateGroupCard(
                             isSelected = isSelected,
                             isKeeper = isKeeper,
                             onToggle = { onToggleFile(file.id) },
-                            onPreview = { onPreviewFile(file) }
+                            onPreview = { onPreviewFile(file) },
+                            onDeleteSingle = { onDeleteSingleFile(file) }
                         )
                         if (index < group.files.lastIndex) {
                             HorizontalDivider(
@@ -193,7 +196,8 @@ private fun DuplicateFileRow(
     isSelected: Boolean,
     isKeeper: Boolean,
     onToggle: () -> Unit,
-    onPreview: () -> Unit
+    onPreview: () -> Unit,
+    onDeleteSingle: () -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
     val keeperBg = if (isDark) KeeperGreenContainerDark else KeeperGreenContainerLight
@@ -286,6 +290,13 @@ private fun DuplicateFileRow(
                     imageVector = Icons.Rounded.Visibility,
                     contentDescription = "Inspecionar arquivo",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = onDeleteSingle) {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = "Excluir este arquivo",
+                    tint = MaterialTheme.colorScheme.error
                 )
             }
         }
