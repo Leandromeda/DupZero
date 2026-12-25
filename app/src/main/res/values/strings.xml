@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">DupZero</string>
+    <string name="tagline">Limpador inteligente de duplicados</string>
+</resources>
