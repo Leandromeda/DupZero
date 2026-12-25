@@ -4,7 +4,8 @@ Aplicativo Android moderno (Kotlin + Jetpack Compose + Material 3) para identifi
 
 ## Download do APK
 
-- **Download direto (v1.0.0 — 1,5 MB):** [`DupZero-v1.0.0.apk`](https://github.com/Leandromeda/DupZero/raw/main/releases/DupZero-v1.0.0.apk)
+- **Página oficial de Releases (recomendado):** [Releases do DupZero](https://github.com/Leandromeda/DupZero/releases/latest)
+- **Download direto (v1.0.2):** [`DupZero-v1.0.2.apk`](https://github.com/Leandromeda/DupZero/releases/download/v1.0.2/DupZero-v1.0.2.apk)
 
 ## Recursos
 
